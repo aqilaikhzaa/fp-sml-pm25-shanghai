@@ -4,7 +4,14 @@ Code, data and results for the final project of Group 2, Supervised Machine Lear
 
 We forecast hourly PM2.5 from 1 hour to 7 days ahead. The zero-shot foundation model Chronos-3 is compared with twelve other set-ups: four naive rules, MSTL + ETS, SARIMAX, LightGBM, N-HiTS and Chronos-2.
 
-**To see the results without running anything, open [`notebooks/01_hasil.ipynb`](notebooks/01_hasil.ipynb).**
+**To see the results without running anything, open the notebooks, one per stage:**
+
+1. [`01_data_dan_musiman`](notebooks/01_data_dan_musiman.ipynb): data and seasonal patterns
+2. [`02_baseline_dan_tuning`](notebooks/02_baseline_dan_tuning.ipynb): naive rules and tuning of the local models
+3. [`03_chronos`](notebooks/03_chronos.ipynb): Chronos forecasts
+4. [`04_evaluasi`](notebooks/04_evaluasi.ipynb): errors, tests between models, figures and checks
+
+`00_jalankan_semua.ipynb` runs the whole pipeline in Google Colab.
 
 ## Quick start
 
