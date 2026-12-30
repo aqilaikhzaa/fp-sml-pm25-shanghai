@@ -9,7 +9,7 @@ from common import load_processed, metrics, mase_scale, HORIZONS, OUT
 
 df = load_processed()
 SCALE = mase_scale(df)
-BASELINES = ["persistence", "snaive24", "snaive168"]
+BASELINES = ["persistence", "snaive24", "snaive168", "climatology"]
 
 fc = pd.concat([pd.read_csv(p, parse_dates=["origin", "target_ts"]) for p in glob.glob(str(OUT / "forecasts/*.csv"))])
 fc = fc[(fc.split == "test") & fc.h.isin(HORIZONS)]

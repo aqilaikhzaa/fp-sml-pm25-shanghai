@@ -4,7 +4,7 @@ Repositori: https://github.com/aqilaikhzaa/fp-sml-pm25-shanghai
 
 Final Project Supervised Machine Learning – Kelompok 2, Sains Data ITS.
 
-Peramalan multi-horizon (1 jam sampai 7 hari) konsentrasi PM2.5 per jam kota Shanghai dengan pola musiman ganda (harian, mingguan, tahunan), tanpa data leakage. Metode utama: foundation model Chronos-3; pembanding: Persistence, Seasonal Naive, MSTL+ETS, SARIMAX, LightGBM, N-HiTS, dan Chronos-2 (zero-shot dan fine-tuning).
+Peramalan multi-horizon (1 jam sampai 7 hari) konsentrasi PM2.5 per jam kota Shanghai dengan pola musiman ganda (harian, mingguan, tahunan), tanpa data leakage. Metode utama: foundation model Chronos-3; pembanding: Persistence, Seasonal Naive, klimatologi musiman, MSTL+ETS, SARIMAX, LightGBM, N-HiTS, dan Chronos-2 (zero-shot dan fine-tuning).
 
 ## Data
 
@@ -45,13 +45,15 @@ python 09_uji_dm.py chronos3_s1 lgbm_s2_cuaca
 python 09_uji_dm.py chronos3_s2 lgbm_s2_cuaca
 python 09_uji_dm.py chronos3_s1 chronos3_s2
 python 09_uji_dm.py chronos2_s1 chronos2_ft_s1
+python 09b_ablasi_musiman.py                             # manfaat tiap pola musiman (LightGBM)
+python 10_laporan.py                                    # semua tabel dan gambar di laporan
 ```
 
 Atau buka `notebooks/00_jalankan_semua.ipynb` di Google Colab (runtime GPU).
 
 Catatan replikasi:
 
-- Semua output sudah tersimpan di `outputs/`. Untuk mencocokkan angka laporan saja, cukup jalankan `08_evaluasi.py` dan `09_uji_dm.py`.
+- Semua output sudah tersimpan di `outputs/`. Untuk mencocokkan angka laporan saja, cukup jalankan `08_evaluasi.py`, `09_uji_dm.py`, dan `10_laporan.py`.
 - Langkah 7 perlu GPU. Fine-tuning Chronos-2 memakan sekitar 18 menit di Colab T4, dan hasilnya bisa sedikit berbeda antar-perangkat.
 - `cross_learning=False` dipakai di langkah 7 karena tiap deret adalah origin berbeda dari data yang sama. Tanpa itu, origin awal dapat melihat data dari origin yang lebih akhir (data leakage).
 
@@ -61,10 +63,11 @@ Catatan replikasi:
 data/raw/           data asli UCI
 data/processed/     data per jam hasil 01_data_prep.py
 src/common.py       konfigurasi, origin backtest, metrik
-src/01–09_*.py      satu skrip per langkah
+src/01–10_*.py      satu skrip per langkah
 outputs/forecasts/  ramalan per model (origin, h, target_ts, actual, pred, model, split)
 outputs/metrics/    hasil validasi, metrik test per horizon, ringkasan, uji DM
 outputs/figures/    grafik EDA dan evaluasi
+outputs/report/     tabel dan gambar yang dipakai di laporan
 notebooks/          notebook Colab untuk menjalankan semua langkah
 ```
 
@@ -72,7 +75,8 @@ notebooks/          notebook Colab untuk menjalankan semua langkah
 
 - Rolling-origin di test 2015: origin digeser tiap 25 jam (344 origin; pada horizon 1 jam ada 343 pasangan karena satu nilai aktual kosong), tiap origin meramal 1–168 jam.
 - Horizon yang dilaporkan: 1, 2, 6, 12, 24, 48, 72, 168 jam.
-- Metrik: MAE, RMSE, sMAPE, MASE (pembagi: MAE Seasonal Naive s=24 di train = 33,48 µg/m³), dan skill = 1 − MAE model / MAE baseline terkuat di horizon yang sama.
+- Metrik: MAE, RMSE, sMAPE, MASE (pembagi: MAE Seasonal Naive s=24 di train = 33,48 µg/m³), dan skill = 1 − MAE model / MAE baseline terkuat (Persistence, Seasonal Naive 24/168, klimatologi musiman) di horizon yang sama.
+- Klimatologi musiman = median PM2.5 per bulan × jam dari data train. Dipakai untuk menentukan batas akurasi: ramalan masih berguna selama mengalahkan klimatologi.
 
 ## Hasil test 2015 (MAE, µg/m³)
 
@@ -87,8 +91,11 @@ notebooks/          notebook Colab untuk menjalankan semua langkah
 | Chronos-2 skenario 1, fine-tuning | 7,6 | 10,9 | 20,3 | 24,5 | 27,7 | 28,8 | 29,6 | 27,7 | 22,14 |
 | Persistence | 5,1 | 9,0 | 18,9 | 21,7 | 30,9 | 36,6 | 39,5 | 38,3 | 25,02 |
 | N-HiTS, log | 6,9 | 10,5 | 23,2 | 28,4 | 31,9 | 35,3 | 33,9 | 32,5 | 25,32 |
+| Klimatologi musiman (bulan × jam) | 26,7 | 27,0 | 25,6 | 26,9 | 26,8 | 27,2 | 27,0 | 26,0 | 26,65 |
 | MSTL + ETS, log | 8,2 | 10,7 | 19,4 | 24,8 | 33,9 | 38,1 | 40,3 | 40,1 | 26,96 |
 | Seasonal Naive s=24 | 31,9 | 30,5 | 30,6 | 29,5 | 30,9 | 36,6 | 39,5 | 38,3 | 33,47 |
 | Seasonal Naive s=168 | 36,7 | 36,5 | 34,6 | 34,6 | 36,5 | 36,2 | 35,6 | 38,3 | 36,12 |
 
 Rata-rata PM2.5 aktual tahun 2015: 52,9 µg/m³. Rata-rata di kolom terakhir dihitung dari 8 horizon yang dilaporkan.
+
+**Batas akurasi:** dalam blok 6 jam, Chronos-3 + cuaca signifikan lebih baik dari klimatologi musiman sampai 18 jam ke depan (uji DM, koreksi Holm). Setelah sekitar 1 hari, akurasinya setara klimatologi. Rincian: `outputs/report/accuracy_limit.csv` dan `outputs/report/seasonal_strength.csv`.
