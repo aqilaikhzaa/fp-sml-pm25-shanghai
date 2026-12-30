@@ -1,25 +1,16 @@
-"""Langkah 8b: uji Diebold-Mariano (loss absolut) antar dua model per horizon."""
-import glob
+"""Langkah 9: jalankan uji DM (HLN + Holm). Tanpa argumen: semua pasangan yang dipakai di laporan."""
 import sys
-import numpy as np
 import pandas as pd
-from scipy import stats
-from common import HORIZONS, OUT
+from common import OUT
+from dm import dm_table, load_test
 
-a, b = (sys.argv[1], sys.argv[2]) if len(sys.argv) > 2 else ("sarimax", "lgbm_s2_cuaca")
-fc = pd.concat([pd.read_csv(p, parse_dates=["origin"]) for p in glob.glob(str(OUT / "forecasts/*.csv"))])
-fc = fc[(fc.split == "test") & fc.model.isin([a, b]) & fc.h.isin(HORIZONS)]
-w = fc.pivot_table(index=["h", "origin"], columns="model", values=["pred", "actual"]).dropna()
-rows = []
-for h in HORIZONS:
-    d = w.loc[h]
-    loss = (d[("actual", a)] - d[("pred", a)]).abs() - (d[("actual", b)] - d[("pred", b)]).abs()
-    n, lag = len(loss), int(np.ceil(h / 25))          # lag HAC: tumpang tindih antar origin
-    g = loss - loss.mean()
-    var = (g @ g) / n + 2 * sum((1 - k / (lag + 1)) * (g[k:].values @ g[:-k].values) / n for k in range(1, lag + 1))
-    dm = loss.mean() / np.sqrt(var / n)
-    rows.append({"h": h, "selisih_MAE": loss.mean(), "DM": dm, "p_value": 2 * (1 - stats.norm.cdf(abs(dm)))})
-res = pd.DataFrame(rows)
-res.to_csv(OUT / f"metrics/dm_{a}_vs_{b}.csv", index=False)
-print(f"positif = {a} lebih buruk dari {b}")
-print(res.round(3).to_string(index=False))
+PAIRS = [("chronos3_s2", b) for b in ["persistence", "climatology", "sarimax", "lgbm_s2_cuaca", "nhits", "chronos3_s1"]] + \
+        [("lgbm_s2_cuaca", "lgbm_s1"), ("sarimax", "lgbm_s2_cuaca"), ("chronos2_ft_s1", "chronos2_s1")]
+
+if __name__ == "__main__":
+    pairs = [tuple(sys.argv[1:3])] if len(sys.argv) > 2 else PAIRS
+    res = pd.concat([dm_table(load_test(), a, b) for a, b in pairs])
+    if len(sys.argv) <= 2:
+        res.to_csv(OUT / "metrics/dm_tests.csv", index=False)
+    print("diff_MAE negatif = model_a lebih baik")
+    print(res.round(3).to_string(index=False))

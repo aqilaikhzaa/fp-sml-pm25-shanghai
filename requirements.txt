@@ -1,10 +1,13 @@
-pandas>=2.2,<3
-numpy>=2.0
-matplotlib>=3.8
-statsmodels>=0.14
+# Python 3.13. Versi yang dipakai untuk hasil di laporan (model CPU).
+pandas==2.3.3
+numpy==2.6.0
+scipy==1.18.1
+matplotlib==3.11.2
+statsmodels==0.15.0
+scikit-learn==1.10.0
 statsforecast==2.1.1
 lightgbm==4.7.0
 neuralforecast==3.4.1
-torch>=2.7
+torch==2.16.0
+# Langkah 7 (GPU)
 chronos-forecasting==3.0.0
-scikit-learn

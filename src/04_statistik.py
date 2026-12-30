@@ -3,6 +3,7 @@
 Pemakaian:  python 04_statistik.py val   -> memilih panjang konteks dan orde di fold validasi
             python 04_statistik.py test  -> menjalankan konfigurasi terpilih di test 2015
 """
+import json
 import sys
 import time
 import numpy as np
@@ -10,7 +11,7 @@ import pandas as pd
 from statsforecast import StatsForecast
 from statsforecast.models import MSTL, AutoETS, ARIMA
 from common import (load_processed, test_origins, val_folds, long_actuals, metrics,
-                    mase_scale, save_forecast, H_MAX, OUT)
+                    mase_scale, save_forecast, H_MAX, HORIZONS, OUT, ROOT)
 
 df = load_processed()
 y = df["pm_filled"]
@@ -56,45 +57,42 @@ def run(model, alias, origins, ctx, exog=False, log=False):
     return fc
 
 
-# nilai: (model, pakai Fourier 168 sebagai exog, transformasi log1p)
-CANDIDATES = {
-    "mstl_ets": lambda: (MSTL(season_length=[24, 168], trend_forecaster=AutoETS(model="ZZN"), alias="m"), False, False),
-    "mstl_ets_log": lambda: (MSTL(season_length=[24, 168], trend_forecaster=AutoETS(model="ZZN"), alias="m"), False, True),
-    "sarimax_101_011": lambda: (ARIMA(order=(1, 0, 1), seasonal_order=(0, 1, 1), season_length=24, alias="m"), True, False),
-    "sarimax_101_011_log": lambda: (ARIMA(order=(1, 0, 1), seasonal_order=(0, 1, 1), season_length=24, alias="m"), True, True),
-    "sarimax_201_111": lambda: (ARIMA(order=(2, 0, 1), seasonal_order=(1, 1, 1), season_length=24, alias="m"), True, False),
-}
+SPACE = json.loads((ROOT / "configs/search_space.json").read_text())
+
+
+def build(fam, cfg):
+    """Mengembalikan (model, pakai Fourier 168, log1p) untuk satu setting."""
+    if fam == "mstl":
+        return MSTL(season_length=cfg["periods"], trend_forecaster=AutoETS(model="ZZN"), alias="m"), False, cfg["log"]
+    o, so = cfg["order"]
+    return ARIMA(order=tuple(o), seasonal_order=tuple(so), season_length=24, alias="m"), True, cfg["log"]
+
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "val"
+    path = OUT / "metrics/val_statistik.csv"
     if mode == "val":
-        only = sys.argv[2].split(",") if len(sys.argv) > 2 else list(CANDIDATES)
-        ctxs = [int(c) for c in sys.argv[3].split(",")] if len(sys.argv) > 3 else [336, 672, 1344]
-        path = OUT / "metrics/val_statistik.csv"
-        rows = pd.read_csv(path).to_dict("records") if path.exists() and len(sys.argv) > 2 else []
-        for name in only:
-            make = CANDIDATES[name]
-            for ctx in ctxs:
-                t0 = time.time()
-                fcs = []
-                for f in val_folds():
-                    model, ex, lg = make()
-                    fc = run(model, "m", f["origins"], ctx, ex, lg)
-                    fcs.append(fc)
-                m = metrics(pd.concat(fcs), SCALE)
-                m = m[m.h.isin([1, 2, 6, 12, 24, 48, 72, 168])]
-                rows.append({"model": name, "ctx": ctx, "MAE_rata2": m.MAE.mean(),
-                             **{f"h{r.h}": r.MAE for r in m.itertuples()}, "detik": time.time() - t0})
-                print(rows[-1], flush=True)
-        pd.DataFrame(rows).to_csv(path, index=False)
+        # opsional: python 04_statistik.py val sarimax 1,2   -> hanya setting tertentu, baris lain dipertahankan
+        fams = [sys.argv[2]] if len(sys.argv) > 2 else ["mstl", "sarimax"]
+        old = pd.read_csv(path) if path.exists() and len(sys.argv) > 2 else pd.DataFrame(columns=["model", "trial"])
+        for fam in fams:
+            ids = [int(i) for i in sys.argv[3].split(",")] if len(sys.argv) > 3 else range(len(SPACE[fam]))
+            for i in ids:
+                cfg, t0 = SPACE[fam][i], time.time()
+                model, ex, lg = build(fam, cfg)
+                m = metrics(pd.concat([run(model, "m", f["origins"], cfg["ctx"], ex, lg) for f in val_folds()]), SCALE)
+                m = m[m.h.isin(HORIZONS)]
+                row = {"model": fam, "trial": i, "setting": json.dumps(cfg), "MAE_mean": m.MAE.mean(),
+                       **{f"h{r.h}": r.MAE for r in m.itertuples()}, "seconds": round(time.time() - t0, 1)}
+                old = pd.concat([old[~((old.model == fam) & (old.trial == i))], pd.DataFrame([row])])
+                old.sort_values(["model", "trial"]).to_csv(path, index=False)
+                print(fam, i, cfg, round(row["MAE_mean"], 3), row["seconds"], flush=True)
     else:
-        best = pd.read_csv(OUT / "metrics/val_statistik.csv")
-        out = []
+        best, out = pd.read_csv(path), []
         for fam in ["mstl", "sarimax"]:
-            r = best[best.model.str.startswith(fam)].sort_values("MAE_rata2").iloc[0]
-            model, ex, lg = CANDIDATES[r.model]()
-            fc = run(model, "m", test_origins(), int(r.ctx), ex, lg)
-            fc["model"], fc["split"] = fam, "test"
-            out.append(fc)
-            print(fam, r.model, int(r.ctx), flush=True)
+            i = int(best[best.model == fam].sort_values("MAE_mean").iloc[0].trial)
+            cfg = SPACE[fam][i]
+            model, ex, lg = build(fam, cfg)
+            out.append(run(model, "m", test_origins(), cfg["ctx"], ex, lg).assign(model=fam, split="test"))
+            print("terpilih", fam, i, cfg, flush=True)
         save_forecast(pd.concat(out), "statistik")

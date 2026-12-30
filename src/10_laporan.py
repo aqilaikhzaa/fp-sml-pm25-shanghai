@@ -1,6 +1,6 @@
 """Langkah 10: tabel dan gambar (berbahasa Inggris) yang dipakai di laporan.
 
-Dijalankan setelah 08_evaluasi.py. Keluaran: outputs/report/*.csv dan outputs/report/*.png.
+Dijalankan setelah 05, 08, 09, dan 09b. Keluaran: outputs/report/*.csv dan outputs/report/*.png.
 """
 import glob
 import numpy as np
@@ -9,9 +9,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import statsmodels.api as sm
-from matplotlib.patches import Rectangle
-from scipy import stats
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
 from statsmodels.tsa.stattools import acf
+from dm import dm_stat, holm
 from common import load_processed, HORIZONS, OUT, TRAIN_END, TEST_START, WEATHER
 
 REP = OUT / "report"
@@ -38,41 +38,17 @@ for name, d in [("PM2.5 train", df.loc[:TRAIN_END, "pm"]), ("PM2.5 test", df.loc
 pd.DataFrame(rows).round(2).to_csv(REP / "descriptive.csv", index=False)
 
 
-# ---------- Tabel: uji DM + koreksi Holm ----------
-def dm_stat(loss, lag):
-    """Statistik DM dan p-value dua sisi dengan varians Newey-West."""
-    loss = np.asarray(loss)
-    n, g = len(loss), loss - loss.mean()
-    var = (g @ g) / n + 2 * sum((1 - k / (lag + 1)) * (g[k:] @ g[:-k]) / n for k in range(1, lag + 1))
-    z = loss.mean() / np.sqrt(var / n)
-    return z, 2 * (1 - stats.norm.cdf(abs(z)))
-
-
-def holm(p):
-    p = np.asarray(p)
-    order = np.argsort(p)
-    out = np.empty(len(p))
-    out[order] = np.minimum(np.maximum.accumulate(p[order] * (len(p) - np.arange(len(p)))), 1)
-    return out
-
-
-def dm_test(a, b):
-    w = fc[fc.model.isin([a, b])].pivot_table(index=["h", "origin"], columns="model", values="ae").dropna()
-    out = []
-    for h in HORIZONS:
-        loss = w.loc[h][a] - w.loc[h][b]
-        z, p = dm_stat(loss, int(np.ceil(h / 25)))
-        out.append({"model_a": a, "model_b": b, "h": h, "diff_MAE": loss.mean(), "DM": z, "p": p})
-    r = pd.DataFrame(out)
-    r["p_holm"] = holm(r.p)
-    return r
-
-
-PAIRS = [("chronos3_s2", "persistence"), ("chronos3_s2", "climatology"), ("chronos3_s2", "sarimax"), ("chronos3_s2", "lgbm_s2_cuaca"),
-         ("chronos3_s2", "chronos3_s1"), ("lgbm_s2_cuaca", "lgbm_s1"), ("sarimax", "lgbm_s2_cuaca"),
-         ("chronos2_ft_s1", "chronos2_s1")]
-dm = pd.concat([dm_test(a, b) for a, b in PAIRS])
-dm.to_csv(REP / "dm_holm.csv", index=False)
+# ---------- Tabel: skor interval 80% (Winkler) Chronos-3 vs interval klimatologi (kuantil 10-90 per bulan x jam) ----------
+ytr = df.loc[:TRAIN_END, "pm_filled"]
+q = ytr.groupby([ytr.index.month, ytr.index.hour]).quantile([.1, .9]).unstack()
+cl = fc[fc.model == "climatology"].copy()
+key = pd.MultiIndex.from_arrays([cl.target_ts.dt.month, cl.target_ts.dt.hour])
+cl["q10"], cl["q90"] = q[.1].reindex(key).values, q[.9].reindex(key).values
+iv = pd.concat([fc[fc.model.isin(["chronos3_s1", "chronos3_s2"])], cl])
+iv["cover"], iv["width"] = (iv.actual >= iv.q10) & (iv.actual <= iv.q90), iv.q90 - iv.q10
+iv["score"] = iv.width + 10 * (iv.q10 - iv.actual).clip(lower=0) + 10 * (iv.actual - iv.q90).clip(lower=0)
+g = iv.groupby(["model", "h"])[["cover", "width", "score"]].mean().reset_index()
+pd.concat([g, iv.groupby("model")[["cover", "width", "score"]].mean().reset_index().assign(h="all")]).round(4).to_csv(REP / "interval_score.csv", index=False)
 
 # ---------- Tabel: cakupan interval 80%, galat per tingkat polusi dan musim ----------
 ci = fc[fc.model.isin(["chronos3_s1", "chronos3_s2"])].copy()
@@ -111,7 +87,7 @@ rows = []
 for k in ["chronos3_s2", "chronos3_s1", "sarimax"]:
     w = full[full.model.isin([k, "climatology"]) & (full.block < 12)].groupby(["block", "origin", "model"]).ae.mean().unstack()
     r = pd.DataFrame([{"model": k, "hours": f"{6 * b + 1}-{6 * b + 6}", "MAE": g[k].mean(), "MAE_climatology": g.climatology.mean(),
-                       "p": dm_stat(g[k] - g.climatology, int(np.ceil((6 * b + 6) / 25)))[1]} for b, g in w.groupby("block")])
+                       "p": dm_stat(g[k] - g.climatology, 6 * b + 6)[1]} for b, g in w.groupby("block")])
     r["p_holm"] = holm(r.p)
     rows.append(r)
 pd.concat(rows).to_csv(REP / "accuracy_limit.csv", index=False)
@@ -136,23 +112,44 @@ ax[1, 1].set(title="(d) Autocorrelation", xlabel="Lag (hours)", ylim=(0, 1.02), 
 fig.tight_layout()
 fig.savefig(REP / "fig1_seasonality.png")
 
-# ---------- Gambar 2: rancangan evaluasi ----------
-fig, ax = plt.subplots(figsize=(6.9, 2.35))
-ax.set(xlim=(0, 36.6), ylim=(0, 5.2))
+# ---------- Gambar 2: pipeline ----------
+for f, k in [("val_statistik", "mstl"), ("val_statistik", "sarimax"), ("val_deep_learning", "nhits"), ("val_lightgbm", "lightgbm")]:
+    v = pd.read_csv(OUT / f"metrics/{f}.csv")
+    v = v[v.model == k] if "model" in v else v[v.scenario == 1]
+    assert len(v) == 12, (k, len(v))
+fig, ax = plt.subplots(figsize=(6.9, 5.5))
+ax.set(xlim=(0, 100), ylim=(0, 80))
 ax.axis("off")
-for x, w, c, t in [(0, 20, "#c9dbef", "Fitting (Jan 2013 to Aug 2014)"), (20, 4, "#f6d3b8", "Validation"),
-                   (24, 12, "#c4e5dc", "Test (Jan to Dec 2015)")]:
-    ax.add_patch(Rectangle((x, 4), w, .8, fc=c, ec="white", lw=1.5))
-    ax.text(x + w / 2, 4.4, t, ha="center", va="center", fontsize=8.5)
-for i, x in enumerate([25.2, 27.2, 29.2]):
-    y = 2.9 - i * .95
-    ax.add_patch(Rectangle((x - 7, y), 7, .5, fc="#d9d9d9", ec="none"))
-    ax.add_patch(Rectangle((x, y), 2, .5, fc=TEAL, ec="none"))
-    ax.text(x - 3.5, y + .25, "context (past only)", ha="center", va="center", fontsize=7.5)
-    ax.text(x + 2.3, y + .25, f"origin {i + 1}: forecast 1 to 168 h", va="center", fontsize=7.5)
-ax.text(0, 2.6, "Rolling origin in 2015:\n344 origins, moved by 25 h,\nso each hour of the day\nserves as an origin", fontsize=8, va="top")
-ax.text(18.2, .25, "Schematic, not to scale", fontsize=7, color="#666")
-fig.savefig(REP / "fig2_design.png", bbox_inches="tight", pad_inches=.05)
+LB, LO, LG, LGR = "#e3edf8", "#fbe9dc", "#dff1ec", "#f1f1f1"
+
+
+def box(x, y, w, h, title, text, fc):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=1.2", fc=fc, ec="#777", lw=.8))
+    ax.text(x + 1.5, y + h - 1.6, title, fontsize=8.2, weight="bold", va="top")
+    ax.text(x + 1.5, y + h - 5.4, text, fontsize=7.1, va="top", linespacing=1.35)
+
+
+def arrow(a, b, st="-", c="#444"):
+    ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=9, lw=1.1, ls=st, color=c, shrinkA=0, shrinkB=0))
+
+
+box(0, 61, 31, 19, "1  Data", "UCI, Shanghai, 3 sites, hourly\n2013 to 2015: 26,280 hours\nPM$_{2.5}$ and 7 weather variables", LB)
+box(34.5, 61, 31, 19, "2  Cleaning", "mean of available sites\n14 empty hours filled: 13 in\ntraining, 1 in test (past value)\nerrors use observed hours only", LB)
+box(69, 61, 31, 19, "3  Inputs at origin $t$", "past PM$_{2.5}$ up to $t$\ncalendar of the target hour\nweather up to $t$ (scenario 2)\nno future weather", LB)
+arrow((31, 70.5), (34.5, 70.5)); arrow((65.5, 70.5), (69, 70.5)); arrow((84.5, 61), (84.5, 56.4))
+for x, w, c, t in [(0, 55.5, "#bcd3ec", "Training: Jan 2013 to Aug 2014"), (55.5, 11.1, "#f4c6a2", "Validation"), (66.6, 33.4, "#a9dacc", "Test: Jan to Dec 2015")]:
+    ax.add_patch(Rectangle((x, 51.4), w, 5, fc=c, ec="white", lw=1.2))
+    ax.text(x + w / 2, 53.9, t, ha="center", va="center", fontsize=7.6)
+ax.text(0, 48.6, "4  Split, drawn to scale. Validation: 4 monthly folds (Sep to Dec 2014), 112 origins.\n    Training ends before each fold. Test: 344 rolling origins, 25 h apart, horizons 1 to 168 h.", fontsize=6.9, va="top", linespacing=1.35)
+box(0, 21, 47, 21.5, "5  Models", "Naive: persistence, seasonal naive (24, 168 h),\n   seasonal climatology\nStatistical: MSTL + ETS, SARIMAX\nMachine learning: LightGBM, N-HiTS (5 seeds)\nFoundation: Chronos-3 (main), Chronos-2", LGR)
+box(53, 21, 47, 21.5, "6  Tuning", "12 settings for each of MSTL + ETS, SARIMAX,\nLightGBM and N-HiTS, on the same 4 folds\nchosen by mean MAE over 8 horizons\nChronos models: no tuning\ntest data are never used for selection", LO)
+arrow((88, 45), (88, 42.5), "--", ORANGE); ax.plot([63.8, 63.8, 88, 88], [51.4, 50.2, 50.2, 45], color=ORANGE, lw=1.1, ls="--"); arrow((53, 30), (47, 30), "--", ORANGE)
+box(0, 0, 63, 16.5, "7  Evaluation on 2015", "MAE per horizon (primary), RMSE, MASE, RMSSE, skill\nDiebold-Mariano test with HLN and Holm corrections\naccuracy limit against climatology; interval score and coverage", LG)
+box(68, 0, 32, 16.5, "8  Use", "how many hours ahead a\nforecast can support a\npublic warning", LG)
+arrow((23, 21), (23, 16.5)); arrow((63, 8), (68, 8))
+ax.plot([53, 58], [18.7, 18.7], color="#444", lw=1.1); ax.text(59, 18.7, "data flow", fontsize=7, va="center")
+ax.plot([73, 78], [18.7, 18.7], color=ORANGE, lw=1.1, ls="--"); ax.text(79, 18.7, "model selection", fontsize=7, va="center")
+fig.savefig(REP / "fig2_pipeline.png", bbox_inches="tight", pad_inches=.04)
 
 # ---------- Gambar 3: skill per horizon dan batas akurasi ----------
 m = pd.read_csv(OUT / "metrics/test_per_horizon.csv")
@@ -177,34 +174,14 @@ ax[1].legend(frameon=False, fontsize=7.5, loc="lower right")
 fig.tight_layout()
 fig.savefig(REP / "fig3_skill.png")
 
-# ---------- Gambar 4: kepentingan fitur LightGBM (skenario 2, h=24), dikelompokkan ----------
-imp = pd.read_csv(OUT / "metrics/importance_s2_h24.csv", index_col=0).iloc[:, 0]
-
-
-def group(n):
-    if n == "lag0":
-        return "Current PM$_{2.5}$ (lag 0)"
-    if n.startswith("lag"):
-        return "Other PM$_{2.5}$ lags"
-    if n.startswith(("mean", "std")):
-        return "Rolling mean and SD"
-    if n.startswith("f8766") or n == "month_t":
-        return "Annual calendar terms"
-    if n.startswith("f168") or n == "dow_t":
-        return "Weekly calendar terms"
-    if n.startswith("f24") or n == "hour_t":
-        return "Daily calendar terms"
-    return "Weather" if n != "h" else "h"
-
-
-g = (imp.groupby(group).sum() / imp.sum() * 100).drop("h").sort_values()
-g.round(2).rename("share_pct").rename(lambda s: s.replace("$_{2.5}$", "2.5")).to_csv(REP / "importance_grouped.csv")
-fig, ax = plt.subplots(figsize=(6.0, 2.5))
-ax.barh(g.index, g.values, color=[ORANGE if i == "Weather" else BLUE for i in g.index], height=.62)
-for i, v in enumerate(g.values):
-    ax.text(v + .5, i, f"{v:.1f}%", va="center", fontsize=8)
+# ---------- Gambar 4: permutation importance LightGBM + cuaca di data uji, h=24 ----------
+g = pd.read_csv(OUT / "metrics/permutation_h24.csv").sort_values("MAE_increase")
+fig, ax = plt.subplots(figsize=(6.0, 2.3))
+ax.barh([x.replace("PM2.5", "PM$_{2.5}$") for x in g.group], g.MAE_increase, xerr=g.sd, height=.6,
+        color=[ORANGE if x == "Weather" else BLUE for x in g.group], error_kw={"lw": 1, "ecolor": "#333"})
+ax.axvline(0, color="#333", lw=.8)
 ax.grid(False)
-ax.set(xlabel="Share of total gain (%)", xlim=(0, g.max() * 1.15))
+ax.set(xlabel="Increase in test MAE when the group is shuffled (µg/m³)")
 fig.tight_layout()
 fig.savefig(REP / "fig4_importance.png")
 

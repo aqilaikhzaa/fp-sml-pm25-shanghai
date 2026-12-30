@@ -5,7 +5,7 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from common import load_processed, metrics, mase_scale, HORIZONS, OUT
+from common import load_processed, metrics, mase_scale, rmsse_scale, HORIZONS, OUT
 
 df = load_processed()
 SCALE = mase_scale(df)
@@ -19,6 +19,7 @@ common_origins = set.intersection(*[set(g.origin) for _, g in fc.groupby("model"
 fc = fc[fc.origin.isin(common_origins)]
 
 m = metrics(fc, SCALE, by=["model", "h"])
+m["RMSSE"] = m.RMSE / rmsse_scale(df)
 best_base = m[m.model.isin(BASELINES)].groupby("h").MAE.min().rename("MAE_baseline_terkuat")
 m = m.merge(best_base, on="h")
 m["skill"] = 1 - m.MAE / m.MAE_baseline_terkuat
@@ -33,7 +34,7 @@ def batas_akurasi(g):
 
 
 ringkas = m.groupby("model").agg(MAE_rata2=("MAE", "mean"), RMSE_rata2=("RMSE", "mean"),
-                                 sMAPE_rata2=("sMAPE", "mean"), MASE_rata2=("MASE", "mean"),
+                                 sMAPE_rata2=("sMAPE", "mean"), MASE_rata2=("MASE", "mean"), RMSSE_rata2=("RMSSE", "mean"),
                                  skill_rata2=("skill", "mean"))
 ringkas["batas_akurasi_jam"] = m.groupby("model").apply(batas_akurasi)
 ringkas = ringkas.sort_values("MAE_rata2")
@@ -41,6 +42,20 @@ ringkas.to_csv(OUT / "metrics/test_ringkasan.csv")
 print(ringkas.round(3))
 print(m.pivot(index="model", columns="h", values="MAE").loc[ringkas.index].round(1))
 print(m.pivot(index="model", columns="h", values="skill").loc[ringkas.index].round(3))
+
+# Sebaran antar-seed N-HiTS (MAE rata-rata 8 horizon per seed)
+if "seed" in fc:
+    s = fc[fc.model == "nhits"].dropna(subset=["actual"]).assign(ae=lambda d: (d.actual - d.pred).abs())
+    s.groupby(["seed", "h"]).ae.mean().groupby("seed").mean().rename("MAE_mean").to_csv(OUT / "metrics/nhits_seeds.csv")
+
+# Selang kepercayaan 95% MAE rata-rata: circular block bootstrap atas origin (blok 14 origin, sekitar 2 minggu)
+fc["ae"] = (fc.actual - fc.pred).abs()
+W = fc.groupby(["model", "origin", "h"]).ae.mean().groupby(["model", "origin"]).mean().unstack(0).sort_index()
+rng, n, L = np.random.default_rng(42), len(W), 14
+idx = np.array([np.concatenate([np.arange(i, i + L) % n for i in rng.integers(0, n, n // L + 1)])[:n] for _ in range(2000)])
+boot = W.values[idx].mean(axis=1)
+pd.DataFrame({"model": W.columns, "MAE": W.mean().values, "ci_low": np.percentile(boot, 2.5, axis=0),
+              "ci_high": np.percentile(boot, 97.5, axis=0)}).to_csv(OUT / "metrics/mae_bootstrap_ci.csv", index=False)
 
 # Grafik MAE dan skill per horizon
 lab = ["1j", "2j", "6j", "12j", "1h", "2h", "3h", "7h"]

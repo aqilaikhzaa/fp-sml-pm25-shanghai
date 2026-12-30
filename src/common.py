@@ -54,6 +54,11 @@ def mase_scale(df):
     return float((tr - tr.shift(24)).abs().mean())
 
 
+def rmsse_scale(df):
+    tr = df.loc[:TRAIN_END, "pm_filled"]
+    return float(np.sqrt(((tr - tr.shift(24)) ** 2).mean()))
+
+
 def long_actuals(df, origins, horizons=range(1, H_MAX + 1)):
     """Tabel aktual (origin, h, target_ts, actual) untuk dievaluasi."""
     rows = []

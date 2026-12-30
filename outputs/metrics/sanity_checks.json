@@ -1,0 +1,10 @@
+{
+ "duplicate_timestamps": 0,
+ "hours_in_order_no_gaps": true,
+ "missing_train_hours": 13,
+ "validation_origins_next_to_a_gap": 0,
+ "last_validation_target": "2014-12-31 22:00:00",
+ "first_test_origin": "2014-12-31 23:00:00",
+ "n_test_origins": 344,
+ "targets_after_origin": true
+}
