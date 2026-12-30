@@ -3,6 +3,26 @@
  "hours_in_order_no_gaps": true,
  "missing_train_hours": 13,
  "validation_origins_next_to_a_gap": 0,
+ "missing_weather_hours_train": {
+  "DEWP": 4,
+  "HUMI": 4,
+  "PRES": 4,
+  "TEMP": 4,
+  "Iws": 4,
+  "precipitation": 740,
+  "cbwd": 4
+ },
+ "missing_weather_hours_test": {
+  "DEWP": 1,
+  "HUMI": 1,
+  "PRES": 16,
+  "TEMP": 1,
+  "Iws": 0,
+  "precipitation": 1346,
+  "cbwd": 0
+ },
+ "validation_origins_with_interpolated_precipitation": 2,
+ "test_origins_with_carried_forward_precipitation": 54,
  "last_validation_target": "2014-12-31 22:00:00",
  "first_test_origin": "2014-12-31 23:00:00",
  "n_test_origins": 344,

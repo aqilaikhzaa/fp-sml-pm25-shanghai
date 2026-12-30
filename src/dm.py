@@ -8,11 +8,11 @@ from scipy import stats
 from common import HORIZONS, OUT
 
 
-def dm_stat(loss, h, step=25):
+def dm_stat(loss, h, step=25, lag=None):
     """loss: selisih galat per origin (terurut waktu). Origin berjarak 25 jam, jadi ramalan h jam
-    tumpang tindih dengan ceil(h/25) origin berikutnya."""
+    tumpang tindih dengan ceil(h/25) origin berikutnya. lag dapat diisi manual untuk uji sensitivitas."""
     d = np.asarray(loss, float)
-    n, lag = len(d), int(np.ceil(h / step))
+    n, lag = len(d), int(np.ceil(h / step)) if lag is None else lag
     g = d - d.mean()
     var = (g @ g) / n + 2 * sum((1 - k / (lag + 1)) * (g[k:] @ g[:-k]) / n for k in range(1, lag + 1))
     k = lag + 1
@@ -29,7 +29,7 @@ def holm(p):
     return out
 
 
-def dm_table(fc, a, b):
+def dm_table(fc, a, b, lag=None):
     """fc: ramalan test. Galat model dengan beberapa seed dirata-ratakan per origin dulu."""
     d = fc[fc.model.isin([a, b]) & fc.h.isin(HORIZONS)].dropna(subset=["actual", "pred"])
     d = d.assign(ae=(d.actual - d.pred).abs())
@@ -37,7 +37,7 @@ def dm_table(fc, a, b):
     rows = []
     for h in HORIZONS:
         loss = (w.loc[h][a] - w.loc[h][b]).sort_index()
-        z, p = dm_stat(loss, h)
+        z, p = dm_stat(loss, h, lag=lag)
         rows.append({"model_a": a, "model_b": b, "h": h, "diff_MAE": loss.mean(), "DM_HLN": z, "p": p})
     r = pd.DataFrame(rows)
     r["p_holm"] = holm(r.p)

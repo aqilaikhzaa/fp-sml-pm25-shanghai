@@ -18,4 +18,6 @@ Written on 30 December 2026, before the second round of tuning was run.
 
 1. The 2015 test set had already been opened in version 1 of this study. Version 2 changes the tuning budget because the course guide asks for the same budget for every model. The search spaces were taken from the options in the version 1 code and from common ranges, not from test results.
 2. The seasonal climatology benchmark was added after the version 1 test results were known, to answer the lecturer's question "for how many days are the forecasts still accurate?". It has no tuned parameters.
-3. The seasonal ablation of LightGBM uses the test year. It explains results and does not select a model. Its version 1 outcome (weekly terms do not help) was known before version 2, and was deliberately not used to change the search space.
+3. The accuracy limit was given a formal definition after the results were known: the end of the last 6-hour block in which a model is significantly better than climatology (DM test with HLN and Holm corrections), provided all earlier blocks are too. A looser count (positive skill without a test) is kept only as a descriptive column.
+4. Sensitivity checks (variance bandwidth, Holm over all tests, complete sites, autumn only) were added in an audit after the results were known. They do not select a model.
+5. The seasonal ablation of LightGBM uses the test year. It explains results and does not select a model. Its version 1 outcome (weekly terms do not help) was known before version 2, and was deliberately not used to change the search space.

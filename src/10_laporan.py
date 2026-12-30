@@ -12,15 +12,15 @@ import statsmodels.api as sm
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
 from statsmodels.tsa.stattools import acf
 from dm import dm_stat, holm
-from common import load_processed, HORIZONS, OUT, TRAIN_END, TEST_START, WEATHER
+from common import RAW, load_processed, HORIZONS, OUT, TRAIN_END, TEST_START, WEATHER
 
 REP = OUT / "report"
 REP.mkdir(exist_ok=True)
 plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False,
                      "axes.edgecolor": "#888", "axes.grid": True, "axes.grid.axis": "y",
-                     "grid.color": "#e4e4e4", "axes.axisbelow": True, "savefig.dpi": 220,
+                     "grid.color": "#e4e4e4", "axes.axisbelow": True, "savefig.dpi": 300, "pdf.fonttype": 42,
                      "axes.titlesize": 9.5, "axes.titleweight": "bold", "axes.titlelocation": "left"})
-BLUE, ORANGE, TEAL, GRAY, PURPLE = "#1f5fa8", "#d9661f", "#12806a", "#8a8a8a", "#7a4fb5"
+BLUE, ORANGE, TEAL, GRAY, PURPLE = "#0072B2", "#D55E00", "#009E73", "#7a7a7a", "#CC79A7"   # Okabe-Ito, ramah buta warna
 HLAB = ["1 h", "2 h", "6 h", "12 h", "1 d", "2 d", "3 d", "7 d"]
 
 df = load_processed()
@@ -32,8 +32,11 @@ fc["ae"], fc["err"] = (fc.actual - fc.pred).abs(), fc.pred - fc.actual
 
 # ---------- Tabel: statistik deskriptif ----------
 rows = []
+raw = pd.read_csv(RAW)
+raw = raw[raw.year >= 2013]
 for name, d in [("PM2.5 train", df.loc[:TRAIN_END, "pm"]), ("PM2.5 test", df.loc[TEST_START:, "pm"])] + [(c, df[c]) for c in WEATHER]:
-    rows.append({"variable": name, "n": d.notna().sum(), "mean": d.mean(), "sd": d.std(), "min": d.min(),
+    miss = (raw[name] if name in raw else d).isna().mean() * 100
+    rows.append({"variable": name, "missing_pct": miss, "n": d.notna().sum(), "mean": d.mean(), "sd": d.std(), "min": d.min(),
                  "median": d.median(), "max": d.max(), "skew": d.skew()})
 pd.DataFrame(rows).round(2).to_csv(REP / "descriptive.csv", index=False)
 
@@ -90,7 +93,14 @@ for k in ["chronos3_s2", "chronos3_s1", "sarimax"]:
                        "p": dm_stat(g[k] - g.climatology, 6 * b + 6)[1]} for b, g in w.groupby("block")])
     r["p_holm"] = holm(r.p)
     rows.append(r)
-pd.concat(rows).to_csv(REP / "accuracy_limit.csv", index=False)
+lim = pd.concat(rows)
+lim.to_csv(REP / "accuracy_limit.csv", index=False)
+# Definisi batas akurasi: akhir blok 6 jam terakhir yang signifikan lebih baik dari klimatologi (DM-HLN, Holm, 5%),
+# dengan syarat semua blok sebelumnya juga signifikan.
+lim["ok"] = (lim.MAE < lim.MAE_climatology) & (lim.p_holm < 0.05)
+lim["end"] = lim.hours.str.split("-").str[1].astype(int)
+pd.DataFrame([{"model": k, "accuracy_limit_h": int(g.end[g.ok.cummin()].max()) if g.ok.iloc[0] else 0}
+              for k, g in lim.groupby("model", sort=False)]).to_csv(REP / "accuracy_limit_summary.csv", index=False)
 
 # ---------- Gambar 1: pola musiman dan ACF (train) ----------
 fig, ax = plt.subplots(2, 2, figsize=(6.9, 4.5))
@@ -110,7 +120,8 @@ for L in (24, 168, 336):
     ax[1, 1].text(L + 4, .9, f"{L} h", color=ORANGE, fontsize=8)
 ax[1, 1].set(title="(d) Autocorrelation", xlabel="Lag (hours)", ylim=(0, 1.02), xlim=(0, 360))
 fig.tight_layout()
-fig.savefig(REP / "fig1_seasonality.png")
+for ext in ("png", "pdf"):
+    fig.savefig(REP / f"fig1_seasonality.{ext}")
 
 # ---------- Gambar 2: pipeline ----------
 for f, k in [("val_statistik", "mstl"), ("val_statistik", "sarimax"), ("val_deep_learning", "nhits"), ("val_lightgbm", "lightgbm")]:
@@ -149,7 +160,8 @@ box(68, 0, 32, 16.5, "8  Use", "how many hours ahead a\nforecast can support a\n
 arrow((23, 21), (23, 16.5)); arrow((63, 8), (68, 8))
 ax.plot([53, 58], [18.7, 18.7], color="#444", lw=1.1); ax.text(59, 18.7, "data flow", fontsize=7, va="center")
 ax.plot([73, 78], [18.7, 18.7], color=ORANGE, lw=1.1, ls="--"); ax.text(79, 18.7, "model selection", fontsize=7, va="center")
-fig.savefig(REP / "fig2_pipeline.png", bbox_inches="tight", pad_inches=.04)
+for ext in ("png", "pdf"):
+    fig.savefig(REP / f"fig2_pipeline.{ext}", bbox_inches="tight", pad_inches=.04)
 
 # ---------- Gambar 3: skill per horizon dan batas akurasi ----------
 m = pd.read_csv(OUT / "metrics/test_per_horizon.csv")
@@ -172,7 +184,8 @@ ax[1].set(title="(b) MAE by lead time (6-hour blocks)", xticks=range(0, 169, 24)
 ax[1].set_xticklabels(range(8))
 ax[1].legend(frameon=False, fontsize=7.5, loc="lower right")
 fig.tight_layout()
-fig.savefig(REP / "fig3_skill.png")
+for ext in ("png", "pdf"):
+    fig.savefig(REP / f"fig3_skill.{ext}")
 
 # ---------- Gambar 4: permutation importance LightGBM + cuaca di data uji, h=24 ----------
 g = pd.read_csv(OUT / "metrics/permutation_h24.csv").sort_values("MAE_increase")
@@ -183,7 +196,8 @@ ax.axvline(0, color="#333", lw=.8)
 ax.grid(False)
 ax.set(xlabel="Increase in test MAE when the group is shuffled (µg/m³)")
 fig.tight_layout()
-fig.savefig(REP / "fig4_importance.png")
+for ext in ("png", "pdf"):
+    fig.savefig(REP / f"fig4_importance.{ext}")
 
 # ---------- Gambar 5: cakupan interval dan galat per tingkat polusi ----------
 fig, ax = plt.subplots(1, 2, figsize=(6.9, 2.8))
@@ -204,5 +218,6 @@ ax[1].set(title="(b) Mean error by observed level", xticks=range(4), ylabel="For
 ax[1].set_xticklabels(LEV)
 ax[1].legend(frameon=False, fontsize=8, loc="lower left")
 fig.tight_layout()
-fig.savefig(REP / "fig5_uncertainty.png")
+for ext in ("png", "pdf"):
+    fig.savefig(REP / f"fig5_uncertainty.{ext}")
 print("tersimpan di", REP)

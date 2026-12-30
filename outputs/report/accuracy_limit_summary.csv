@@ -1,0 +1,4 @@
+model,accuracy_limit_h
+chronos3_s2,18
+chronos3_s1,18
+sarimax,18

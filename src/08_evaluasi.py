@@ -26,8 +26,9 @@ m["skill"] = 1 - m.MAE / m.MAE_baseline_terkuat
 m.to_csv(OUT / "metrics/test_per_horizon.csv", index=False)
 
 
-def batas_akurasi(g):
-    """Horizon terjauh yang skill-nya masih > 0 di semua horizon sebelumnya."""
+def horizon_skill_positif(g):
+    """Horizon terjauh dengan skill > 0 di semua horizon sebelumnya. Deskriptif, TANPA uji signifikansi.
+    Batas akurasi resmi (dengan uji) ada di outputs/report/accuracy_limit_summary.csv."""
     ok = g.sort_values("h").skill > 0
     hs = g.sort_values("h").h[ok.cummin()]
     return int(hs.max()) if len(hs) else 0
@@ -36,7 +37,7 @@ def batas_akurasi(g):
 ringkas = m.groupby("model").agg(MAE_rata2=("MAE", "mean"), RMSE_rata2=("RMSE", "mean"),
                                  sMAPE_rata2=("sMAPE", "mean"), MASE_rata2=("MASE", "mean"), RMSSE_rata2=("RMSSE", "mean"),
                                  skill_rata2=("skill", "mean"))
-ringkas["batas_akurasi_jam"] = m.groupby("model").apply(batas_akurasi)
+ringkas["horizon_skill_positif_jam"] = m.groupby("model").apply(horizon_skill_positif)
 ringkas = ringkas.sort_values("MAE_rata2")
 ringkas.to_csv(OUT / "metrics/test_ringkasan.csv")
 print(ringkas.round(3))

@@ -5,7 +5,7 @@ from common import OUT
 from dm import dm_table, load_test
 
 PAIRS = [("chronos3_s2", b) for b in ["persistence", "climatology", "sarimax", "lgbm_s2_cuaca", "nhits", "chronos3_s1"]] + \
-        [("lgbm_s2_cuaca", "lgbm_s1"), ("sarimax", "lgbm_s2_cuaca"), ("chronos2_ft_s1", "chronos2_s1")]
+        [("sarimax", "climatology"), ("lgbm_s2_cuaca", "climatology"), ("lgbm_s2_cuaca", "lgbm_s1"), ("sarimax", "lgbm_s2_cuaca"), ("chronos2_ft_s1", "chronos2_s1")]
 
 if __name__ == "__main__":
     pairs = [tuple(sys.argv[1:3])] if len(sys.argv) > 2 else PAIRS
