@@ -1,15 +1,14 @@
-"""Langkah 6: deep learning dari nol (N-HiTS dan LSTM, neuralforecast), multi-output 168 jam.
+"""Langkah 6: deep learning dari nol (N-HiTS, neuralforecast), multi-output 168 jam.
 
 Pemakaian:  python 06_deep_learning.py val              -> bandingkan konfigurasi di fold validasi
             python 06_deep_learning.py test             -> N-HiTS terpilih, ramal test 2015
-            python 06_deep_learning.py test nhits,lstm  -> ikut LSTM (disarankan di GPU, lambat di CPU)
 """
 import sys
 import logging
 import numpy as np
 import pandas as pd
 from neuralforecast import NeuralForecast
-from neuralforecast.models import NHITS, LSTM
+from neuralforecast.models import NHITS
 from neuralforecast.losses.pytorch import MAE
 from common import (load_processed, test_origins, val_folds, long_actuals, metrics, mase_scale,
                     save_forecast, TRAIN_END, H_MAX, HORIZONS, OUT, SEED)
@@ -24,10 +23,7 @@ def make_model(name, input_size):
     common = dict(h=H_MAX, input_size=input_size, loss=MAE(), scaler_type="robust",
                   max_steps=500, random_seed=SEED, enable_progress_bar=False,
                   enable_model_summary=False, logger=False, accelerator="cpu")
-    if name == "nhits":
-        return NHITS(**common, learning_rate=1e-3, batch_size=32)
-    return LSTM(**common, learning_rate=1e-3, batch_size=32, encoder_hidden_size=64,
-                decoder_hidden_size=64, num_lr_decays=3)
+    return NHITS(**common, learning_rate=1e-3, batch_size=32)
 
 
 def fit_predict(name, input_size, train_end, origins, log=False):
@@ -51,17 +47,14 @@ def fit_predict(name, input_size, train_end, origins, log=False):
 
 # nilai: (arsitektur, panjang input, transformasi log1p)
 # log1p dipakai karena terbukti membantu di LightGBM dan SARIMAX (lihat val_lightgbm.csv, val_statistik.csv)
-CONFIGS = {"nhits_336_log": ("nhits", 336, True), "lstm_336_log": ("lstm", 336, True)}
+CONFIGS = {"nhits_336_log": ("nhits", 336, True)}
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "val"
     if mode == "val":
         path = OUT / "metrics/val_deep_learning.csv"
-        rows = pd.read_csv(path).to_dict("records") if path.exists() else []
-        done = {r["config"] for r in rows}
+        rows = []
         for cname, (name, inp, lg) in CONFIGS.items():
-            if cname in done:
-                continue
             fc = pd.concat([fit_predict(name, inp, f["train_end"], f["origins"], lg) for f in val_folds()])
             m = metrics(fc, SCALE)
             m = m[m.h.isin(HORIZONS)]
