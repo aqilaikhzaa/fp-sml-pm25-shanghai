@@ -48,6 +48,7 @@ Chronos results can differ slightly between GPUs, so their forecasts are stored.
 | 10 | `src/10_laporan.py` | tables and figures of the report |
 | 11 | `src/11_cek_kewajaran.py` | sanity checks (duplicates, order, gaps) |
 | 12 | `src/12_sensitivitas.py` | sensitivity of the conclusions |
+| 13 | `src/13_cek_tambahan.py` | impossible values in the raw data, stationarity of the error differences |
 
 `src/common.py` and `src/dm.py` hold shared functions. Random seeds: 42; N-HiTS uses 42 to 46.
 
@@ -67,6 +68,7 @@ Chronos results can differ slightly between GPUs, so their forecasts are stored.
 | Fig. 1 to Fig. 5 | `10_laporan.py` | `outputs/report/fig*.png` (300 dpi) and `.pdf` (vector) |
 | Accuracy limit | `10_laporan.py` | `outputs/report/accuracy_limit.csv`, `accuracy_limit_summary.csv` |
 | Robustness statements | `12_sensitivitas.py` | `outputs/metrics/sensitivity_*.csv` |
+| Data and DM assumption checks | `13_cek_tambahan.py` | `outputs/metrics/data_checks.json`, `stationarity_loss_diff.csv` |
 
 ## Results on 2015 (MAE, µg/m³)
 

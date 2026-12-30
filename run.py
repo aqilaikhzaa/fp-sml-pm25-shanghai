@@ -23,7 +23,8 @@ if args.full:
 if args.gpu:
     steps += ["07_foundation.py --model chronos3 --scenario 1", "07_foundation.py --model chronos3 --scenario 2",
               "07_foundation.py --model chronos2 --scenario 1", "07_foundation.py --model chronos2_ft --scenario 1"]
-steps += ["08_evaluasi.py", "09_uji_dm.py", "09b_ablasi_musiman.py", "10_laporan.py", "11_cek_kewajaran.py", "12_sensitivitas.py"]
+steps += ["08_evaluasi.py", "09_uji_dm.py", "09b_ablasi_musiman.py", "10_laporan.py", "11_cek_kewajaran.py", "12_sensitivitas.py",
+          "13_cek_tambahan.py"]
 for s in steps:
     print("==", s, flush=True)
     subprocess.run([sys.executable, "-W", "ignore", str(SRC / s.split()[0]), *s.split()[1:]], check=True)

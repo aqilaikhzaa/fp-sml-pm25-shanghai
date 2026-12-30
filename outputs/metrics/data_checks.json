@@ -1,0 +1,36 @@
+{
+ "outside_limits": {
+  "PM_Jingan": 0,
+  "PM_US Post": 0,
+  "PM_Xuhui": 0,
+  "DEWP": 0,
+  "HUMI": 0,
+  "PRES": 0,
+  "TEMP": 0,
+  "Iws": 0,
+  "precipitation": 0
+ },
+ "dew_point_above_temperature": {
+  "hours": 0,
+  "max_degrees": 0.0
+ },
+ "longest_run_of_equal_values_hours": {
+  "PM_Jingan": 5,
+  "PM_US Post": 4,
+  "PM_Xuhui": 6
+ },
+ "hours_with_site_range_above_100": 83,
+ "largest_site_range": 393.0,
+ "hours_with_jump_above_100_in_city_mean": {
+  "2013-02-10 01:00:00": 252.0,
+  "2013-02-10 03:00:00": 123.5,
+  "2013-02-10 04:00:00": 124.5,
+  "2013-02-14 01:00:00": 284.5,
+  "2013-02-14 02:00:00": 321.5,
+  "2013-12-09 06:00:00": 196.33333333333331,
+  "2013-12-26 17:00:00": 122.0,
+  "2014-01-30 06:00:00": 122.0,
+  "2014-01-30 07:00:00": 124.5,
+  "2014-11-06 04:00:00": 116.99999999999999
+ }
+}
