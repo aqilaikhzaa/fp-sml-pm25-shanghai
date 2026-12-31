@@ -103,7 +103,7 @@ Chronos results can differ slightly between GPUs, so their forecasts are stored.
 
 - `cross_learning=False` is set for the Chronos models. With the default, overlapping windows in one batch could share later data with earlier origins.
 - Gaps in 2015 are filled with past values only. Gaps in 2013–2014 are interpolated from both sides.
-- The protocol and all deviations are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md). The use of AI tools is logged in [`docs/AI_USE_LOG.md`](docs/AI_USE_LOG.md).
+- The protocol and all deviations are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 ## Citation
 
