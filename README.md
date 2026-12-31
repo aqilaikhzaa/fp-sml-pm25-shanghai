@@ -103,11 +103,11 @@ Chronos results can differ slightly between GPUs, so their forecasts are stored.
 
 - `cross_learning=False` is set for the Chronos models. With the default, overlapping windows in one batch could share later data with earlier origins.
 - Gaps in 2015 are filled with past values only. Gaps in 2013–2014 are interpolated from both sides.
-- The protocol and all deviations are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+- The protocol and all deviations are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md). The REFORMS checklist is in [`docs/REFORMS_CHECKLIST.md`](docs/REFORMS_CHECKLIST.md). The use of AI tools is declared at the end of the report.
 
 ## Citation
 
-> [Authors], *Forecasting hourly PM2.5 with multiple seasonal patterns in Shanghai: a zero-shot foundation model versus locally trained models*, final project report, ITS, 2026. [Add DOI if archived.]
+> Violita Karina Putri, Azizah Adilah, Riska Karina Tarigan, Shafa Agnia Ramadhan, Aqila Ikhza K., Najwa Aulia, *Forecasting hourly PM2.5 with multiple seasonal patterns in Shanghai: a zero-shot foundation model versus locally trained models*, final project report, Supervised Machine Learning, Institut Teknologi Sepuluh Nopember, 2026.
 
 ## Licence
 
